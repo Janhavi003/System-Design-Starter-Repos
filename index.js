@@ -7,11 +7,9 @@
  *
  * Run it:  node index.js
  * No install, no API key. The "model" is a fake function below.
- *
- * You only fill in 3 tiny functions. Everything else is done for you.
  */
 
-// ── The data (your "database"). The AI must NOT change `currentSeverity`. ──
+// The data (your "database"). The AI must NOT change currentSeverity.
 const incident = {
   id: 'INC-482',
   title: 'Checkout latency spike after deploy v18.4',
@@ -20,6 +18,7 @@ const incident = {
   reporterEmail: 'oncall@acme.example',   // private — do NOT send to the model
   internalToken: 'tok_secret_do_not_send' // private — do NOT send to the model
 };
+
 const timeline = [
   'Deploy v18.4 completed for payments',
   'Error rate rising in payments-checkout',
@@ -28,49 +27,51 @@ const timeline = [
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
-// ── A fake "model". Change MODE to try each case. ──
-// 'valid'  -> a good answer
-// 'badEnum'-> an unknown severity ("URGENT")
-// 'failed' -> the model failed (returns null)
+// Change MODE to test: valid, badEnum, failed.
 const MODE = 'valid';
+
 function fakeModel() {
   if (MODE === 'failed') return null;
-  if (MODE === 'badEnum') return { suggestedSeverity: 'URGENT', reason: 'errors rising' };
-  return { suggestedSeverity: 'HIGH', reason: 'errors rising after v18.4' };
-}
-
-// ============================================================
-// TASK 1 — What is the model allowed to see?
-// Return an object with only the safe fields (no secrets).
-// ============================================================
-function buildContext() {
+  if (MODE === 'badEnum') {
+    return { suggestedSeverity: 'URGENT', reason: 'errors rising' };
+  }
   return {
-    // fill this in: title, currentSeverity, service, timeline...
-    // but NOT reporterEmail or internalToken
+    suggestedSeverity: 'HIGH',
+    reason: 'errors rising after v18.4'
   };
 }
 
-// ============================================================
-// TASK 2 — Is the answer safe to use?
-// Return true only if suggestedSeverity is one of SEVERITIES
-// AND there is a non-empty reason.
-// ============================================================
+// TASK 1 — Model boundary: expose only safe, non-secret fields.
+function buildContext() {
+  return {
+    title: incident.title,
+    currentSeverity: incident.currentSeverity,
+    service: incident.service,
+    timeline: [...timeline]
+  };
+}
+
+// TASK 2 — Validate before trusting model output.
 function isValid(answer) {
-  return false; // fill this in
+  return Boolean(
+    answer &&
+    SEVERITIES.includes(answer.suggestedSeverity) &&
+    typeof answer.reason === 'string' &&
+    answer.reason.trim().length > 0
+  );
 }
 
-// ============================================================
-// TASK 3 — What does the user see when the model fails or is invalid?
-// Return a short message so the workflow still makes sense.
-// ============================================================
+// TASK 3 — Safe fallback for failure or invalid output.
 function fallback() {
-  return { status: 'MANUAL_REVIEW', message: '' /* fill this in */ };
+  return {
+    status: 'MANUAL_REVIEW',
+    message: 'AI suggestion could not be trusted. Please review the incident manually.'
+  };
 }
 
-// ── Given to you: runs one request start to finish. ──
+// Given workflow: AI suggests; validation gates trust; human approval changes real data.
 function run() {
   console.log('Context sent to model:', buildContext());
-
   const answer = fakeModel();
 
   if (!answer || !isValid(answer)) {
@@ -81,7 +82,7 @@ function run() {
   console.log('AI suggests:', answer.suggestedSeverity, '(not applied yet)');
   console.log('Real severity is still:', incident.currentSeverity);
 
-  // A human approves — the only place the real value changes:
+  // Explicit human approval — the only place the real value changes.
   incident.currentSeverity = answer.suggestedSeverity;
   console.log('After human approval:', incident.currentSeverity);
 }
